@@ -73,6 +73,13 @@ class ReminderParserTest {
         check("in two and a half hours remind me to pick up the kids", "Pick up the kids", relative(150))
         check("in a quarter of an hour remind me to turn off the gas", "Turn off the gas", relative(15))
         check("in 10 mins remind me to move the car", "Move the car", relative(10))
+        check("Reminder: remind me to work after 5 min", "Work", relative(5))
+        check("Reminder remind me to work after 5 minutes", "Work", relative(5))
+        check("Reminder: pick up friend at 2pm today", "Pick up friend", wall(2026, 11, 30, 14, 0))
+        check("remind me to work after 5 min.", "Work", relative(5))
+        check("after 5 min remind me to work", "Work", relative(5))
+        check("remind me to work in 5-min", "Work", relative(5))
+        check("remind me to work after five minutes", "Work", relative(5))
     }
 
     @Test

@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.dharmadev.voicereminder.domain.SoundMode
@@ -16,13 +17,17 @@ data class AppSettings(
     val defaultSoundMode: SoundMode = SoundMode.SPEAK_TITLE,
     /** Null means the system default alarm sound. */
     val defaultRingtoneUri: String? = null,
-    val snoozeDurationMinutes: Int = 10,
-    val spokenAlarmDurationSeconds: Int = 300,
+    val snoozeDurationMinutes: Int = 5,
+    /** How long an alarm rings before it auto-snoozes (once) or gives up. */
+    val spokenAlarmDurationSeconds: Int = 180,
     val vibrate: Boolean = true,
+    /** TextToSpeech rate for spoken alarms; 1.0 is the engine default. */
+    val speechRate: Float = 1.0f,
 ) {
     companion object {
         val SNOOZE_CHOICES_MINUTES = listOf(5, 10, 15)
         val ALARM_DURATION_CHOICES_MINUTES = listOf(1, 3, 5, 10)
+        val SPEECH_RATE_CHOICES = listOf(0.8f, 1.0f, 1.25f)
     }
 }
 
@@ -48,6 +53,8 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setVibrate(enabled: Boolean) = dataStore.edit { it[Keys.VIBRATE] = enabled }
 
+    suspend fun setSpeechRate(rate: Float) = dataStore.edit { it[Keys.SPEECH_RATE] = rate.coerceIn(0.5f, 2.0f) }
+
     private fun Preferences.toSettings(): AppSettings {
         val defaults = AppSettings()
         return AppSettings(
@@ -58,6 +65,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             snoozeDurationMinutes = this[Keys.SNOOZE_MINUTES] ?: defaults.snoozeDurationMinutes,
             spokenAlarmDurationSeconds = this[Keys.ALARM_DURATION_SECONDS] ?: defaults.spokenAlarmDurationSeconds,
             vibrate = this[Keys.VIBRATE] ?: defaults.vibrate,
+            speechRate = this[Keys.SPEECH_RATE] ?: defaults.speechRate,
         )
     }
 
@@ -67,5 +75,6 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val SNOOZE_MINUTES = intPreferencesKey("snooze_minutes")
         val ALARM_DURATION_SECONDS = intPreferencesKey("alarm_duration_seconds")
         val VIBRATE = booleanPreferencesKey("vibrate")
+        val SPEECH_RATE = floatPreferencesKey("speech_rate")
     }
 }

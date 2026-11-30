@@ -52,6 +52,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dharmadev.voicereminder.R
 import com.dharmadev.voicereminder.data.settings.AppSettings
 import com.dharmadev.voicereminder.domain.SoundMode
+import com.dharmadev.voicereminder.ui.common.SoundModeChoice
 
 /**
  * Defaults copied into each new reminder, plus a test alarm. TTS voice/rate and the battery/reliability guidance
@@ -106,10 +107,10 @@ fun SettingsScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            SwitchRow(
+            SoundModeChoice(
                 label = stringResource(R.string.settings_default_sound),
-                checked = current.defaultSoundMode == SoundMode.SPEAK_TITLE,
-                onCheckedChange = viewModel::setSpeakTitleByDefault,
+                selected = current.defaultSoundMode,
+                onSelect = viewModel::setDefaultSoundMode,
             )
             val ringtoneTitle = rememberRingtoneTitle(current.defaultRingtoneUri)
             Row(
@@ -151,12 +152,25 @@ fun SettingsScreen(
                 selected = current.spokenAlarmDurationSeconds / 60,
                 onSelect = viewModel::setAlarmDurationMinutes,
             )
+            Text(
+                stringResource(
+                    R.string.settings_unanswered_hint,
+                    current.spokenAlarmDurationSeconds / 60,
+                    current.snoozeDurationMinutes,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             HorizontalDivider()
             SwitchRow(
                 label = stringResource(R.string.settings_vibrate),
                 checked = current.vibrate,
                 onCheckedChange = viewModel::setVibrate,
             )
+            HorizontalDivider()
+            SpeechSection(rate = current.speechRate, onRateChange = viewModel::setSpeechRate)
+            HorizontalDivider()
+            ReliabilitySection()
             HorizontalDivider()
             Text(
                 stringResource(R.string.settings_test_alarm_hint),

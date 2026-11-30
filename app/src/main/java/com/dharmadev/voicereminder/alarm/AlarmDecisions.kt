@@ -19,6 +19,9 @@ enum class FireAction {
 /** What an alarm should do when it fires or when alarms are re-synced. Pure, so it is unit-tested directly. */
 object AlarmDecisions {
 
+    /** An alarm nobody answers snoozes itself this many times, then is recorded as missed. */
+    const val MAX_AUTO_SNOOZES = 1
+
     /** Alarms delivered up to this late still ring; later ones become "missed". */
     val LATE_LIMIT: Duration = Duration.ofMinutes(30)
 

@@ -28,13 +28,16 @@ internal object TitleExtractor {
 
     private val WHITESPACE = Regex("\\s+")
 
+    private const val MAX_STACKED_TRIGGERS = 3
+
     fun extract(text: String, t: List<Token>, spans: List<Span>): String? {
         val covered = BooleanArray(t.size)
         spans.forEach { span -> for (k in span.start until span.end) covered[k] = true }
         var kept: List<Int> = t.indices.filter { !covered[it] }
 
-        val trigger = findTrigger(t, kept)
-        if (trigger != null) {
+        // Remove the command wording; repeat for stacked commands like "Reminder: remind me to …".
+        repeat(MAX_STACKED_TRIGGERS) {
+            val trigger = findTrigger(t, kept) ?: return@repeat
             val before = kept.subList(0, trigger.first)
             val after = kept.subList(trigger.last + 1, kept.size)
             kept = if (before.all { isFiller(t[it]) }) after else before + after

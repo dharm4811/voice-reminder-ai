@@ -54,6 +54,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dharmadev.voicereminder.R
 import com.dharmadev.voicereminder.domain.SoundMode
 import com.dharmadev.voicereminder.parse.TimeChoice
+import com.dharmadev.voicereminder.ui.common.SoundModeChoice
 import com.dharmadev.voicereminder.parse.TimeQuestion
 import com.dharmadev.voicereminder.util.ReminderTimeFormatter
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -110,7 +111,7 @@ fun ReminderEditScreen(
             onTitleChange = viewModel::onTitleChange,
             onDateChange = viewModel::onDateChange,
             onTimeChange = viewModel::onTimeChange,
-            onSpeakTitleChange = viewModel::onSpeakTitleChange,
+            onSoundModeChange = viewModel::onSoundModeChange,
             onChoice = viewModel::onChoice,
             onRetryVoice = onRetryVoice,
             onSave = viewModel::save,
@@ -126,7 +127,7 @@ private fun EditForm(
     onTitleChange: (String) -> Unit,
     onDateChange: (LocalDate) -> Unit,
     onTimeChange: (LocalTime) -> Unit,
-    onSpeakTitleChange: (Boolean) -> Unit,
+    onSoundModeChange: (SoundMode) -> Unit,
     onChoice: (TimeChoice) -> Unit,
     onRetryVoice: () -> Unit,
     onSave: () -> Unit,
@@ -206,18 +207,11 @@ private fun EditForm(
             )
         }
 
-        val speak = state.soundMode == SoundMode.SPEAK_TITLE
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.field_speak_title), style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    stringResource(if (speak) R.string.field_speak_title_on_hint else R.string.field_speak_title_off_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Switch(checked = speak, onCheckedChange = onSpeakTitleChange)
-        }
+        SoundModeChoice(
+            label = stringResource(R.string.field_when_it_rings),
+            selected = state.soundMode,
+            onSelect = onSoundModeChange,
+        )
 
         Button(onClick = onSave, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.action_save))

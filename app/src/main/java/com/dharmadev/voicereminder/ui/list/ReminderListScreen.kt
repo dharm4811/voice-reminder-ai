@@ -104,6 +104,8 @@ fun ReminderListScreen(
                 },
                 onAllowExact = { context.startActivity(AlarmReadiness.exactAlarmSettings(context)) },
                 onAllowFullScreen = { context.startActivity(AlarmReadiness.fullScreenSettings(context)) },
+                onFixBattery = { context.startActivity(AlarmReadiness.appDetails(context)) },
+                onFixVolume = { context.startActivity(AlarmReadiness.soundSettings()) },
             )
         }
     }
@@ -191,6 +193,8 @@ private fun ReadinessCard(
     onAllowNotifications: () -> Unit,
     onAllowExact: () -> Unit,
     onAllowFullScreen: () -> Unit,
+    onFixBattery: () -> Unit,
+    onFixVolume: () -> Unit,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -214,15 +218,21 @@ private fun ReadinessCard(
             if (!readiness.fullScreenAllowed) {
                 ReadinessRow(stringResource(R.string.readiness_full_screen), onAllowFullScreen)
             }
+            if (readiness.backgroundRestricted) {
+                ReadinessRow(stringResource(R.string.readiness_background_restricted), onFixBattery, stringResource(R.string.action_fix))
+            }
+            if (readiness.alarmVolumeMuted) {
+                ReadinessRow(stringResource(R.string.readiness_volume_muted), onFixVolume, stringResource(R.string.action_fix))
+            }
         }
     }
 }
 
 @Composable
-private fun ReadinessRow(text: String, onAllow: () -> Unit) {
+private fun ReadinessRow(text: String, onAllow: () -> Unit, actionLabel: String = stringResource(R.string.action_allow)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        TextButton(onClick = onAllow) { Text(stringResource(R.string.action_allow)) }
+        TextButton(onClick = onAllow) { Text(actionLabel) }
     }
 }
 

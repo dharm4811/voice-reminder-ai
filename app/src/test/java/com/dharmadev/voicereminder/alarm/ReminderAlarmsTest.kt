@@ -13,6 +13,9 @@ import com.dharmadev.voicereminder.domain.SoundMode
 import com.dharmadev.voicereminder.domain.TimeAnchor
 import com.dharmadev.voicereminder.testutil.FakeTimeSource
 import com.dharmadev.voicereminder.testutil.KOLKATA
+import com.dharmadev.voicereminder.testutil.NEW_YORK
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -141,12 +144,52 @@ class ReminderAlarmsTest {
     }
 
     @Test
-    fun `timeout marks missed`() = runTest {
+    fun `unanswered alarm snoozes itself once, rings again, then is missed`() = runTest {
         val id = create()
         time.instant = eightPm.toInstant()
         alarms.onFired(id, eightPm.toInstant())
 
-        assertEquals(ReminderStatus.MISSED, alarms.markMissed(id)!!.status)
+        // First time nobody answers: automatic snooze for the reminder's snooze duration (10 min here).
+        time.instant = eightPm.toInstant().plusSeconds(180)
+        val first = alarms.onUnanswered(id) as ReminderAlarms.Unanswered.AutoSnoozed
+        val again = time.instant.plusSeconds(10 * 60)
+        assertEquals(ReminderStatus.SNOOZED, first.reminder.status)
+        assertEquals(again, first.reminder.snoozedUntil)
+        assertEquals(1, first.reminder.autoSnoozeCount)
+        assertEquals(again, arming.armed[id])
+
+        // It rings again at the snooze time…
+        time.instant = again
+        assertEquals(FireAction.RING, alarms.onFired(id, again).action)
+
+        // …and if still unanswered it stops for good.
+        time.instant = again.plusSeconds(180)
+        val second = alarms.onUnanswered(id) as ReminderAlarms.Unanswered.Missed
+        assertEquals(ReminderStatus.MISSED, second.reminder.status)
+        assertFalse(arming.armed.containsKey(id))
+    }
+
+    @Test
+    fun `answering after the automatic snooze still works, and editing resets the allowance`() = runTest {
+        val id = create()
+        time.instant = eightPm.toInstant()
+        alarms.onFired(id, eightPm.toInstant())
+        time.instant = time.instant.plusSeconds(180)
+        val snoozedUntil = (alarms.onUnanswered(id) as ReminderAlarms.Unanswered.AutoSnoozed).reminder.snoozedUntil!!
+        time.instant = snoozedUntil
+        alarms.onFired(id, snoozedUntil)
+
+        assertEquals(ReminderStatus.DONE, alarms.dismiss(id)!!.status)
+
+        alarms.update(id, "Again", eightPm.plusDays(1), TimeAnchor.WALL_CLOCK, SoundMode.SPEAK_TITLE)
+        assertEquals(0, repository.get(id)!!.autoSnoozeCount)
+    }
+
+    @Test
+    fun `unanswered report for a reminder that is no longer ringing does nothing`() = runTest {
+        val id = create()
+        assertNull(alarms.onUnanswered(id))
+        assertEquals(ReminderStatus.SCHEDULED, repository.get(id)!!.status)
     }
 
     @Test
@@ -167,5 +210,52 @@ class ReminderAlarmsTest {
         // Idempotent: a second run changes nothing.
         assertEquals(emptyList<Reminder>(), alarms.syncAll())
         assertEquals(setOf(upcoming, recent), arming.armed.keys)
+    }
+
+    @Test
+    fun `time-zone change keeps wall-clock reminders at the same local time`() = runTest {
+        val id = create(eightPm)
+        time.zoneId = NEW_YORK
+
+        alarms.syncAll()
+
+        val moved = repository.get(id)!!
+        val expected = ZonedDateTime.of(2026, 11, 30, 20, 0, 0, 0, NEW_YORK).toInstant()
+        assertEquals(expected, moved.triggerAt)
+        assertEquals(NEW_YORK, moved.zoneId)
+        assertEquals(expected, arming.armed[id])
+    }
+
+    @Test
+    fun `time-zone change keeps relative reminders at the same moment`() = runTest {
+        val inThirty = ZonedDateTime.ofInstant(start.plusSeconds(30 * 60), KOLKATA)
+        val id = alarms.create("Washing machine", inThirty, TimeAnchor.FIXED_INSTANT, SoundMode.SPEAK_TITLE, settings)
+        time.zoneId = NEW_YORK
+
+        alarms.syncAll()
+
+        assertEquals(inThirty.toInstant(), repository.get(id)!!.triggerAt)
+        assertEquals(inThirty.toInstant(), arming.armed[id])
+    }
+
+    @Test
+    fun `finished reminders are not moved by a time-zone change`() = runTest {
+        val id = create(eightPm)
+        repository.modify(id) { it.copy(status = ReminderStatus.DONE) }
+        time.zoneId = NEW_YORK
+
+        alarms.syncAll()
+
+        assertEquals(KOLKATA, repository.get(id)!!.zoneId)
+        assertEquals(eightPm.toInstant(), repository.get(id)!!.triggerAt)
+    }
+
+    @Test
+    fun `concurrent syncs report each missed reminder once`() = runTest {
+        create(eightPm.minusHours(11)) // 1 h overdue
+
+        val results = listOf(async { alarms.syncAll() }, async { alarms.syncAll() }).awaitAll()
+
+        assertEquals(1, results.sumOf { it.size })
     }
 }

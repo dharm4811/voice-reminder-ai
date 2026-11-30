@@ -27,9 +27,7 @@ class SettingsViewModel(
     val settings: StateFlow<AppSettings?> =
         repository.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    fun setSpeakTitleByDefault(speak: Boolean) = launch {
-        repository.setDefaultSoundMode(if (speak) SoundMode.SPEAK_TITLE else SoundMode.DEFAULT_RINGTONE)
-    }
+    fun setDefaultSoundMode(mode: SoundMode) = launch { repository.setDefaultSoundMode(mode) }
 
     /** Null means "use the system default alarm sound". */
     fun setDefaultRingtone(uri: String?) = launch { repository.setDefaultRingtoneUri(uri) }
@@ -39,6 +37,8 @@ class SettingsViewModel(
     fun setAlarmDurationMinutes(minutes: Int) = launch { repository.setSpokenAlarmDurationSeconds(minutes * 60) }
 
     fun setVibrate(enabled: Boolean) = launch { repository.setVibrate(enabled) }
+
+    fun setSpeechRate(rate: Float) = launch { repository.setSpeechRate(rate) }
 
     /** Creates a real reminder that rings shortly, for checking sound and lock-screen behaviour on the device. */
     fun scheduleTestAlarm(title: String) = launch {

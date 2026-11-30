@@ -27,19 +27,23 @@
     <string name="field_reminder">Reminder</string>
     <string name="field_date">Date</string>
     <string name="field_time">Time</string>
-    <string name="field_speak_title">Speak reminder title as alarm sound</string>
-    <string name="field_speak_title_off_hint">Plays the alarm ringtone instead</string>
-    <string name="field_speak_title_on_hint">Says “Reminder: …” aloud when it rings</string>
+    <string name="field_when_it_rings">When it rings</string>
+    <string name="sound_option_tone">Alarm tone</string>
+    <string name="sound_option_tone_hint">Plays your alarm sound (choose it in Settings)</string>
+    <string name="sound_option_voice">Voice reads the reminder</string>
+    <string name="sound_option_voice_hint">Says “Reminder: …” aloud, again and again</string>
     <string name="error_title_blank">Enter what to be reminded about</string>
     <string name="error_time_past">Pick a time in the future</string>
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
-    <string name="settings_default_sound">New reminders speak the title</string>
+    <string name="settings_default_sound">New reminders ring with</string>
     <string name="settings_snooze">Snooze duration</string>
-    <string name="settings_spoken_duration">Keep alarm going for</string>
+    <string name="settings_spoken_duration">Ring for</string>
     <string name="settings_vibrate">Vibrate</string>
     <string name="minutes_value">%1$d min</string>
+    <string name="settings_unanswered_hint">If nobody answers within %1$d min, it snoozes itself once and rings again after %2$d min. If still not answered, it stops and shows as missed.</string>
+    <string name="notif_auto_snoozed">Not answered. Will ring again at %1$s</string>
 
     <!-- Reminder status -->
     <string name="status_done">Done</string>
@@ -110,4 +114,36 @@
     <!-- Widget -->
     <string name="widget_label">Add reminder</string>
     <string name="widget_description">Tap to speak a new reminder</string>
+
+    <!-- Reliability (main-screen warnings) -->
+    <string name="action_fix">Fix</string>
+    <string name="readiness_background_restricted">Battery restrictions are blocking this app in the background, so reminders may not ring.</string>
+    <string name="readiness_volume_muted">Alarm volume is off, so reminders will be silent.</string>
+
+    <!-- Settings: voice -->
+    <string name="settings_section_voice">Spoken reminders</string>
+    <string name="settings_speech_rate">Speaking speed</string>
+    <string name="settings_rate_slower">Slower</string>
+    <string name="settings_rate_normal">Normal</string>
+    <string name="settings_rate_faster">Faster</string>
+    <string name="settings_voice_preview">Play sample</string>
+    <string name="settings_voice_system">Voice and language</string>
+    <string name="settings_voice_sample_title">Take my protein shake</string>
+
+    <!-- Settings: reliability -->
+    <string name="settings_section_reliability">Will my reminders ring?</string>
+    <string name="reliability_notifications">Notifications</string>
+    <string name="reliability_exact">Exact alarms</string>
+    <string name="reliability_full_screen">Full-screen alarm on lock screen</string>
+    <string name="reliability_volume">Alarm volume</string>
+    <string name="reliability_battery">Battery and background</string>
+    <string name="reliability_microphone">Microphone (for voice input)</string>
+    <string name="reliability_status_ok">OK</string>
+    <string name="reliability_status_fix">Needs your attention</string>
+    <string name="reliability_status_off">Not allowed yet</string>
+    <string name="reliability_status_optimized">Optimised. Usually fine; set to Unrestricted if reminders arrive late.</string>
+    <string name="battery_guidance_title">Battery tips</string>
+    <string name="battery_guidance_samsung">Samsung can put apps to sleep. To be safe: Settings → Battery → Background usage limits → Never sleeping apps → add Voice Reminder. Also: App info → Battery → Unrestricted.</string>
+    <string name="battery_guidance_generic">Some phones stop apps in the background to save battery. If reminders arrive late, open App info → Battery and choose Unrestricted.</string>
+    <string name="battery_guidance_force_stop">Using “Force stop” on this app cancels its alarms until you open it again.</string>
 </resources>

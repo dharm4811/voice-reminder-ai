@@ -1,5 +1,6 @@
 package com.dharmadev.voicereminder.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.dharmadev.voicereminder.domain.Reminder
@@ -28,6 +29,8 @@ data class ReminderEntity(
     val spokenAlarmDurationSeconds: Int,
     val snoozedUntilUtcMillis: Long?,
     val lastFiredAtUtcMillis: Long?,
+    /** Times this occurrence was snoozed automatically because nobody answered (added in schema v2). */
+    @ColumnInfo(defaultValue = "0") val autoSnoozeCount: Int,
     val status: ReminderStatus,
     val repeatRule: String?,
     val createdAtUtcMillis: Long,
@@ -48,6 +51,7 @@ fun ReminderEntity.toDomain(): Reminder = Reminder(
     spokenAlarmDurationSeconds = spokenAlarmDurationSeconds,
     snoozedUntil = snoozedUntilUtcMillis?.let(Instant::ofEpochMilli),
     lastFiredAt = lastFiredAtUtcMillis?.let(Instant::ofEpochMilli),
+    autoSnoozeCount = autoSnoozeCount,
     status = status,
     repeatRule = repeatRule,
     createdAt = Instant.ofEpochMilli(createdAtUtcMillis),
@@ -68,6 +72,7 @@ fun Reminder.toEntity(): ReminderEntity = ReminderEntity(
     spokenAlarmDurationSeconds = spokenAlarmDurationSeconds,
     snoozedUntilUtcMillis = snoozedUntil?.toEpochMilli(),
     lastFiredAtUtcMillis = lastFiredAt?.toEpochMilli(),
+    autoSnoozeCount = autoSnoozeCount,
     status = status,
     repeatRule = repeatRule,
     createdAtUtcMillis = createdAt.toEpochMilli(),

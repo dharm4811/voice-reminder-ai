@@ -99,17 +99,18 @@ class AlarmService : Service() {
                 current?.let { previous ->
                     Log.i(TAG, "New alarm replaces unanswered one: previous=${previous.id} new=$id")
                     stopSound()
-                    alarms.markMissed(previous.id)?.let { AlarmNotifications.showMissed(this, it) }
+                    announce(alarms.onUnanswered(previous.id))
                 }
-                startRinging(reminder, fireAt)
+                startRinging(reminder, fireAt, appContainer.settingsRepository.current().speechRate)
                 return
             }
         }
         stopIfIdle()
     }
 
-    private fun startRinging(reminder: Reminder, fireAt: Instant) {
+    private fun startRinging(reminder: Reminder, fireAt: Instant, speechRate: Float) {
         current = reminder
+        AlarmNotifications.cancelAutoSnoozed(this, reminder.id)
         ringingState.value = RingingAlarm(reminder.id, reminder.title, fireAt, reminder.snoozeDurationMinutes)
         // Same notification id: replaces the "starting" notification and fires the full-screen intent.
         enterForeground(AlarmNotifications.ringing(this, reminder, fireAt))
@@ -120,7 +121,7 @@ class AlarmService : Service() {
         val ringtone = reminder.ringtoneUri?.let(Uri::parse)
         playback = PlaybackController { kind ->
             when (kind) {
-                SoundKind.SPEECH -> TtsAlarmSound(this, spoken)
+                SoundKind.SPEECH -> TtsAlarmSound(this, spoken, speechRate)
                 SoundKind.RINGTONE -> RingtoneAlarmSound(this, ringtone)
                 SoundKind.TONE -> ToneAlarmSound()
             }
@@ -145,10 +146,18 @@ class AlarmService : Service() {
         when (answer) {
             Answer.DISMISS -> alarms.dismiss(id)
             Answer.SNOOZE -> alarms.snooze(id)
-            Answer.TIMEOUT -> alarms.markMissed(id)?.let { AlarmNotifications.showMissed(this, it) }
+            Answer.TIMEOUT -> announce(alarms.onUnanswered(id))
         }
         Log.i(TAG, "Alarm answered: id=$id answer=$answer")
         stopIfIdle()
+    }
+
+    private fun announce(result: ReminderAlarms.Unanswered?) {
+        when (result) {
+            is ReminderAlarms.Unanswered.AutoSnoozed -> AlarmNotifications.showAutoSnoozed(this, result.reminder)
+            is ReminderAlarms.Unanswered.Missed -> AlarmNotifications.showMissed(this, result.reminder)
+            null -> Unit
+        }
     }
 
     private fun stopSound() {

@@ -171,6 +171,8 @@ internal object TimeExpressions {
                 }
             }
         }
+        // "5-min", "10-minute" as some recognisers write it.
+        if (t.getOrNull(j)?.text == "-" && unit(t.norm(j + 1)) != null) j++
         val (unitSeconds, isDay) = unit(t.norm(j)) ?: return null
         return AmountUnit((amount * unitSeconds).toLong(), j + 1, isDay, unitSeconds)
     }

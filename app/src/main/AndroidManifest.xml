@@ -15,6 +15,9 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- Reliability (Phase 5): Android clears all alarms on reboot; they are restored from the database. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <!-- Voice input (Phase 4): microphone only while the user is on the voice screen and has tapped the mic. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
@@ -78,6 +81,19 @@
         <receiver
             android:name=".alarm.AlarmReceiver"
             android:exported="false" />
+
+        <!-- Re-arms alarms after reboot, app update, clock/time-zone change and exact-alarm permission changes. -->
+        <receiver
+            android:name=".alarm.SystemEventReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
         <!-- systemExempted: allowed for apps holding exact-alarm access to keep an alarm going.
              mediaPlayback: fallback when that access is missing. -->

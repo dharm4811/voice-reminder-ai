@@ -34,6 +34,8 @@ data class Reminder(
     val spokenAlarmDurationSeconds: Int,
     val snoozedUntil: Instant? = null,
     val lastFiredAt: Instant? = null,
+    /** How often the current occurrence was snoozed automatically after ringing unanswered. */
+    val autoSnoozeCount: Int = 0,
     val status: ReminderStatus = ReminderStatus.SCHEDULED,
     /** Reserved for recurrence; always null in the MVP (one-time reminders). */
     val repeatRule: String? = null,

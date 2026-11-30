@@ -87,6 +87,7 @@ class ReminderRepository(
             enabled = true,
             status = ReminderStatus.SCHEDULED,
             snoozedUntil = null,
+            autoSnoozeCount = 0,
             updatedAt = timeSource.now(),
         )
         return dao.update(updated.toEntity()) > 0

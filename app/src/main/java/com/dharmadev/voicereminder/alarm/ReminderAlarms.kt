@@ -8,7 +8,10 @@ import com.dharmadev.voicereminder.domain.ReminderStatus
 import com.dharmadev.voicereminder.domain.SoundMode
 import com.dharmadev.voicereminder.domain.TimeAnchor
 import com.dharmadev.voicereminder.util.TimeSource
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.Instant
+import java.time.ZoneId
 import java.time.ZonedDateTime
 
 /**
@@ -22,6 +25,8 @@ class ReminderAlarms(
 ) {
 
     data class Fired(val action: FireAction, val reminder: Reminder?)
+
+    private val syncLock = Mutex()
 
     suspend fun create(
         title: String,
@@ -93,23 +98,58 @@ class ReminderAlarms(
         return snoozed
     }
 
-    /** The alarm rang for its full duration (or was replaced) without an answer. */
-    suspend fun markMissed(id: Long): Reminder? {
-        val result = repository.modifyIfRinging(id) { it.copy(status = ReminderStatus.MISSED) }
-        scheduler.cancel(id)
-        return result
+    sealed interface Unanswered {
+        /** Snoozed automatically; rings again at [reminder]'s `snoozedUntil`. */
+        data class AutoSnoozed(val reminder: Reminder) : Unanswered
+
+        /** No automatic snoozes left: recorded as missed. */
+        data class Missed(val reminder: Reminder) : Unanswered
     }
 
     /**
-     * Re-arms every reminder from the database. Safe to call any number of times: each reminder has a single
-     * PendingIntent, so arming twice replaces rather than duplicates.
+     * The alarm rang for its full duration (or was replaced by a newer one) without Dismiss or Snooze.
+     * It snoozes itself up to [AlarmDecisions.MAX_AUTO_SNOOZES] times, then is recorded as missed.
      *
-     * @return reminders newly marked as missed, so the caller can tell the user.
+     * @return null if the reminder is not ringing any more (already answered, edited or deleted).
      */
-    suspend fun syncAll(): List<Reminder> {
+    suspend fun onUnanswered(id: Long): Unanswered? {
         val now = timeSource.now()
+        val current = repository.get(id)?.takeIf { it.status == ReminderStatus.RINGING } ?: return null
+        if (current.autoSnoozeCount < AlarmDecisions.MAX_AUTO_SNOOZES) {
+            val snoozed = repository.modify(id) {
+                it.copy(
+                    status = ReminderStatus.SNOOZED,
+                    snoozedUntil = now.plusSeconds(it.snoozeDurationMinutes * 60L),
+                    autoSnoozeCount = it.autoSnoozeCount + 1,
+                )
+            } ?: return null
+            scheduler.schedule(snoozed)
+            Log.i(TAG, "Unanswered alarm auto-snoozed: id=$id until=${snoozed.snoozedUntil} count=${snoozed.autoSnoozeCount}")
+            return Unanswered.AutoSnoozed(snoozed)
+        }
+        val missed = repository.modify(id) { it.copy(status = ReminderStatus.MISSED) } ?: return null
+        scheduler.cancel(id)
+        Log.i(TAG, "Unanswered alarm given up after auto-snooze: id=$id")
+        return Unanswered.Missed(missed)
+    }
+
+    /**
+     * Brings every reminder and its system alarm in line with the current clock and time zone. Used on app start,
+     * after reboot, app update, clock or time-zone changes, and exact-alarm permission changes.
+     *
+     * - Active wall-clock reminders follow a time-zone change ("8 PM" stays 8 PM local); fixed-instant ones keep
+     *   their moment.
+     * - Safe to call any number of times, including concurrently: runs are serialised, and each reminder has a
+     *   single PendingIntent, so arming twice replaces rather than duplicates.
+     *
+     * @return reminders newly marked as missed, so the caller can tell the user (each is returned only once).
+     */
+    suspend fun syncAll(): List<Reminder> = syncLock.withLock {
+        val now = timeSource.now()
+        val zone = timeSource.zone()
         val missed = mutableListOf<Reminder>()
-        for (reminder in repository.getAll()) {
+        for (stored in repository.getAll()) {
+            val reminder = reanchorIfNeeded(stored, zone) ?: continue
             when (AlarmDecisions.onSync(reminder, now)) {
                 AlarmDecisions.SyncAction.ARM -> scheduler.schedule(reminder)
                 AlarmDecisions.SyncAction.CANCEL -> scheduler.cancel(reminder.id)
@@ -120,8 +160,21 @@ class ReminderAlarms(
                 }
             }
         }
-        Log.i(TAG, "Synced alarms: missed=${missed.size} exact=${scheduler.canScheduleExact()}")
-        return missed
+        Log.i(TAG, "Synced alarms: zone=$zone missed=${missed.size} exact=${scheduler.canScheduleExact()}")
+        missed
+    }
+
+    /** Persists a time-zone move for a reminder that can still ring; returns the reminder to use (null if gone). */
+    private suspend fun reanchorIfNeeded(reminder: Reminder, zone: ZoneId): Reminder? {
+        val active = reminder.status == ReminderStatus.SCHEDULED || reminder.status == ReminderStatus.SNOOZED
+        if (!active || reminder.zoneId == zone) return reminder
+        val moved = reminder.reanchoredTo(zone)
+        Log.i(
+            TAG,
+            "Time zone changed for reminder: id=${reminder.id} from=${reminder.zoneId} to=$zone " +
+                "anchor=${reminder.timeAnchor} triggerAt=${moved.triggerAt}",
+        )
+        return repository.modify(reminder.id) { it.reanchoredTo(zone) }
     }
 
     private suspend fun rearm(id: Long) {

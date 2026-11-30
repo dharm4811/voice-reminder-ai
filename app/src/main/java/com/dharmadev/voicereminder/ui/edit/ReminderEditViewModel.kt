@@ -155,9 +155,7 @@ class ReminderEditViewModel(
         )
     }
 
-    fun onSpeakTitleChange(speak: Boolean) = _uiState.update {
-        it.copy(soundMode = if (speak) SoundMode.SPEAK_TITLE else SoundMode.DEFAULT_RINGTONE)
-    }
+    fun onSoundModeChange(mode: SoundMode) = _uiState.update { it.copy(soundMode = mode) }
 
     fun save() {
         val state = _uiState.value

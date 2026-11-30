@@ -20,6 +20,7 @@ import java.util.Locale
 class TtsAlarmSound(
     context: Context,
     private val text: String,
+    private val speechRate: Float = 1.0f,
     private val pauseMillis: Long = 1_500,
 ) : AlarmSound {
 
@@ -69,6 +70,7 @@ class TtsAlarmSound(
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                 .build(),
         )
+        engine.setSpeechRate(speechRate)
         engine.setOnUtteranceProgressListener(listener)
         speakOnce()
     }

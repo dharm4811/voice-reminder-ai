@@ -39,6 +39,10 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
+
+    // Room's exported schemas, so migration tests can rebuild old database versions. Robolectric unit tests read the
+    // tested variant's merged assets, so they go into debug assets (a few KB of JSON; release builds are unaffected).
+    sourceSets.getByName("debug").assets.directories.add("$projectDir/schemas")
 }
 
 room {

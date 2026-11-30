@@ -35,6 +35,7 @@ object AlarmNotifications {
     const val RINGING_NOTIFICATION_ID = 1
     private const val TAG_MISSED = "missed"
     private const val TAG_BACKUP = "backup"
+    private const val TAG_AUTO_SNOOZED = "auto_snoozed"
 
     fun createChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -117,6 +118,25 @@ object AlarmNotifications {
 
     fun cancelBackup(context: Context, reminderId: Long) {
         NotificationManagerCompat.from(context).cancel(TAG_BACKUP, reminderId.hashCode())
+    }
+
+    /** Quiet note after an unanswered alarm snoozed itself, so the user knows it will ring again. */
+    fun showAutoSnoozed(context: Context, reminder: Reminder) {
+        val until = reminder.snoozedUntil ?: return
+        val notification = NotificationCompat.Builder(context, CHANNEL_MISSED)
+            .setSmallIcon(R.drawable.ic_mic)
+            .setContentTitle(reminder.title)
+            .setContentText(context.getString(R.string.notif_auto_snoozed, formatTime(until)))
+            .setContentIntent(openApp(context))
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setAutoCancel(true)
+            .build()
+        notify(context, TAG_AUTO_SNOOZED, reminder.id, notification)
+    }
+
+    fun cancelAutoSnoozed(context: Context, reminderId: Long) {
+        NotificationManagerCompat.from(context).cancel(TAG_AUTO_SNOOZED, reminderId.hashCode())
     }
 
     fun showMissed(context: Context, reminder: Reminder) {
