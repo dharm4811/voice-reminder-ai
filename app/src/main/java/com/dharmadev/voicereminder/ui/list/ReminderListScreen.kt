@@ -71,6 +71,7 @@ import java.time.ZoneId
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReminderListScreen(
+    onSpeak: () -> Unit,
     onAddReminder: () -> Unit,
     onOpenReminder: (Long) -> Unit,
     onOpenSettings: () -> Unit,
@@ -112,6 +113,9 @@ fun ReminderListScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.list_title)) },
                 actions = {
+                    IconButton(onClick = onAddReminder) {
+                        Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.action_add_manually))
+                    }
                     IconButton(onClick = onOpenSettings) {
                         Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.action_settings))
                     }
@@ -120,9 +124,9 @@ fun ReminderListScreen(
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = onAddReminder,
-                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text(stringResource(R.string.action_add_reminder)) },
+                onClick = onSpeak,
+                icon = { Icon(painterResource(R.drawable.ic_mic), contentDescription = null) },
+                text = { Text(stringResource(R.string.action_speak_reminder)) },
             )
         },
     ) { padding ->

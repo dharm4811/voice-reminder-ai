@@ -53,9 +53,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dharmadev.voicereminder.R
 import com.dharmadev.voicereminder.domain.SoundMode
+import com.dharmadev.voicereminder.parse.TimeChoice
+import com.dharmadev.voicereminder.parse.TimeQuestion
 import com.dharmadev.voicereminder.util.ReminderTimeFormatter
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZonedDateTime
 
 private const val MILLIS_PER_DAY = 86_400_000L
 
@@ -63,6 +71,7 @@ private const val MILLIS_PER_DAY = 86_400_000L
 @Composable
 fun ReminderEditScreen(
     onDone: () -> Unit,
+    onRetryVoice: () -> Unit = {},
     viewModel: ReminderEditViewModel = viewModel(factory = ReminderEditViewModel.Factory),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -72,7 +81,15 @@ fun ReminderEditScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(stringResource(if (state.isNew) R.string.edit_title_new else R.string.edit_title_existing))
+                    Text(
+                        stringResource(
+                            when {
+                                state.transcript != null -> R.string.review_title
+                                state.isNew -> R.string.edit_title_new
+                                else -> R.string.edit_title_existing
+                            },
+                        ),
+                    )
                 },
                 navigationIcon = {
                     IconButton(onClick = onDone) {
@@ -94,6 +111,8 @@ fun ReminderEditScreen(
             onDateChange = viewModel::onDateChange,
             onTimeChange = viewModel::onTimeChange,
             onSpeakTitleChange = viewModel::onSpeakTitleChange,
+            onChoice = viewModel::onChoice,
+            onRetryVoice = onRetryVoice,
             onSave = viewModel::save,
             modifier = Modifier.padding(padding),
         )
@@ -108,6 +127,8 @@ private fun EditForm(
     onDateChange: (LocalDate) -> Unit,
     onTimeChange: (LocalTime) -> Unit,
     onSpeakTitleChange: (Boolean) -> Unit,
+    onChoice: (TimeChoice) -> Unit,
+    onRetryVoice: () -> Unit,
     onSave: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -126,6 +147,9 @@ private fun EditForm(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        state.transcript?.let { transcript ->
+            TranscriptCard(transcript = transcript, onRetry = onRetryVoice)
+        }
         OutlinedTextField(
             value = state.title,
             onValueChange = onTitleChange,
@@ -144,6 +168,16 @@ private fun EditForm(
             modifier = Modifier.fillMaxWidth(),
         )
 
+        if (state.question != TimeQuestion.None) {
+            TimeQuestionCard(
+                question = state.question,
+                choices = state.choices,
+                today = today,
+                is24Hour = is24Hour,
+                onChoice = onChoice,
+            )
+        }
+
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             LabeledButton(
                 label = stringResource(R.string.field_date),
@@ -156,14 +190,17 @@ private fun EditForm(
             )
             LabeledButton(
                 label = stringResource(R.string.field_time),
-                value = ReminderTimeFormatter.formatTime(state.time, is24Hour, locale),
+                value = state.time?.let { ReminderTimeFormatter.formatTime(it, is24Hour, locale) }
+                    ?: stringResource(R.string.field_time_choose),
                 onClick = { showTimePicker = true },
                 modifier = Modifier.weight(1f),
             )
         }
-        if (state.error == EditError.NOT_IN_FUTURE) {
+        if (state.error == EditError.NOT_IN_FUTURE || state.error == EditError.TIME_NOT_CHOSEN) {
             Text(
-                stringResource(R.string.error_time_past),
+                stringResource(
+                    if (state.error == EditError.NOT_IN_FUTURE) R.string.error_time_past else R.string.error_time_missing,
+                ),
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -215,9 +252,10 @@ private fun EditForm(
     }
 
     if (showTimePicker) {
+        val initial = state.time ?: LocalTime.now().withMinute(0).plusHours(1)
         val pickerState = rememberTimePickerState(
-            initialHour = state.time.hour,
-            initialMinute = state.time.minute,
+            initialHour = initial.hour,
+            initialMinute = initial.minute,
             is24Hour = is24Hour,
         )
         AlertDialog(
@@ -233,6 +271,68 @@ private fun EditForm(
                 TextButton(onClick = { showTimePicker = false }) { Text(stringResource(R.string.action_cancel)) }
             },
         )
+    }
+}
+
+@Composable
+private fun TranscriptCard(transcript: String, onRetry: () -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(start = 16.dp, top = 12.dp, end = 8.dp, bottom = 4.dp)) {
+            Text(
+                stringResource(R.string.review_you_said),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text("“$transcript”", style = MaterialTheme.typography.bodyLarge)
+            TextButton(onClick = onRetry, modifier = Modifier.align(Alignment.End)) {
+                Text(stringResource(R.string.review_try_again))
+            }
+        }
+    }
+}
+
+/** Asks the one thing the parser could not decide, with one-tap answers where it has candidates. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TimeQuestionCard(
+    question: TimeQuestion,
+    choices: List<TimeChoice>,
+    today: LocalDate,
+    is24Hour: Boolean,
+    onChoice: (TimeChoice) -> Unit,
+) {
+    val locale = LocalConfiguration.current.locales[0]
+    val todayLabel = stringResource(R.string.label_today)
+    val tomorrowLabel = stringResource(R.string.label_tomorrow)
+    fun describe(at: ZonedDateTime) =
+        ReminderTimeFormatter.formatWhen(at, today, is24Hour, locale, todayLabel, tomorrowLabel)
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        ),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                when (question) {
+                    TimeQuestion.MissingTime -> stringResource(R.string.review_q_missing_time)
+                    TimeQuestion.AmOrPm -> stringResource(R.string.review_q_am_pm)
+                    is TimeQuestion.InPast -> stringResource(R.string.review_q_in_past, describe(question.requested))
+                    TimeQuestion.Several -> stringResource(R.string.review_q_several)
+                    TimeQuestion.None -> ""
+                },
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            if (choices.isNotEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    choices.forEach { choice ->
+                        AssistChip(onClick = { onChoice(choice) }, label = { Text(describe(choice.at)) })
+                    }
+                }
+            }
+        }
     }
 }
 
