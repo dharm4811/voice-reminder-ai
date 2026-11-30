@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.dharmadev.voicereminder.VoiceReminderApp
+import com.dharmadev.voicereminder.alarm.ReminderAlarms
 import com.dharmadev.voicereminder.data.ReminderRepository
 import com.dharmadev.voicereminder.data.settings.SettingsRepository
 import com.dharmadev.voicereminder.domain.DraftValidation
@@ -47,6 +48,7 @@ data class ReminderEditUiState(
 class ReminderEditViewModel(
     savedStateHandle: SavedStateHandle,
     private val reminders: ReminderRepository,
+    private val alarms: ReminderAlarms,
     private val settings: SettingsRepository,
     private val timeSource: TimeSource,
 ) : ViewModel() {
@@ -111,9 +113,9 @@ class ReminderEditViewModel(
             is DraftValidation.Valid -> viewModelScope.launch {
                 val id = reminderId
                 if (id == null) {
-                    reminders.create(result.title, result.triggerAt, draft.timeAnchor, draft.soundMode, settings.current())
+                    alarms.create(result.title, result.triggerAt, draft.timeAnchor, draft.soundMode, settings.current())
                 } else {
-                    reminders.update(id, result.title, result.triggerAt, draft.timeAnchor, draft.soundMode)
+                    alarms.update(id, result.title, result.triggerAt, draft.timeAnchor, draft.soundMode)
                 }
                 _uiState.update { it.copy(finished = true) }
             }
@@ -127,6 +129,7 @@ class ReminderEditViewModel(
                 ReminderEditViewModel(
                     createSavedStateHandle(),
                     container.reminderRepository,
+                    container.reminderAlarms,
                     container.settingsRepository,
                     container.timeSource,
                 )

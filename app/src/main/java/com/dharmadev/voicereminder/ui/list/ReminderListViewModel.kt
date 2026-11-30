@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.dharmadev.voicereminder.VoiceReminderApp
+import com.dharmadev.voicereminder.alarm.ReminderAlarms
 import com.dharmadev.voicereminder.data.ReminderRepository
 import com.dharmadev.voicereminder.domain.Reminder
 import com.dharmadev.voicereminder.util.TimeSource
@@ -28,6 +29,7 @@ data class ReminderListUiState(
 
 class ReminderListViewModel(
     private val repository: ReminderRepository,
+    private val alarms: ReminderAlarms,
     private val timeSource: TimeSource,
 ) : ViewModel() {
 
@@ -50,11 +52,19 @@ class ReminderListViewModel(
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReminderListUiState())
 
     fun setEnabled(id: Long, enabled: Boolean) {
-        viewModelScope.launch { repository.setEnabled(id, enabled) }
+        viewModelScope.launch { alarms.setEnabled(id, enabled) }
     }
 
     fun delete(id: Long) {
-        viewModelScope.launch { repository.delete(id) }
+        viewModelScope.launch { alarms.delete(id) }
+    }
+
+    /**
+     * Called whenever the list returns to the foreground: re-arms alarms so that, for example, exact-alarm access
+     * granted in Settings takes effect for reminders saved while it was off.
+     */
+    fun onResume() {
+        viewModelScope.launch { alarms.syncAll() }
     }
 
     companion object {
@@ -63,7 +73,7 @@ class ReminderListViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val container = (this[APPLICATION_KEY] as VoiceReminderApp).container
-                ReminderListViewModel(container.reminderRepository, container.timeSource)
+                ReminderListViewModel(container.reminderRepository, container.reminderAlarms, container.timeSource)
             }
         }
     }

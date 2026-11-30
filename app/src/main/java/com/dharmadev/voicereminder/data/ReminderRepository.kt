@@ -14,8 +14,8 @@ import kotlinx.coroutines.flow.map
 import java.time.ZonedDateTime
 
 /**
- * Single entry point for reminder persistence. Reminders are always written to the database before any alarm is
- * armed (alarm scheduling is added in Phase 3 and will hook into these methods).
+ * Reminder persistence only. Anything that changes when a reminder rings goes through
+ * [com.dharmadev.voicereminder.alarm.ReminderAlarms], which keeps the stored state and the system alarm in step.
  */
 class ReminderRepository(
     private val dao: ReminderDao,
@@ -25,6 +25,18 @@ class ReminderRepository(
     fun observeReminders(): Flow<List<Reminder>> = dao.observeAll().map { rows -> rows.map { it.toDomain() } }
 
     suspend fun get(id: Long): Reminder? = dao.getById(id)?.toDomain()
+
+    suspend fun getAll(): List<Reminder> = dao.getAll().map { it.toDomain() }
+
+    /**
+     * Applies [change] to the stored reminder and persists it with a fresh `updatedAt`.
+     * Returns the saved reminder, or null if it no longer exists.
+     */
+    suspend fun modify(id: Long, change: (Reminder) -> Reminder): Reminder? {
+        val existing = dao.getById(id)?.toDomain() ?: return null
+        val updated = change(existing).copy(id = existing.id, updatedAt = timeSource.now())
+        return if (dao.update(updated.toEntity()) > 0) updated else null
+    }
 
     /** Creates a new enabled reminder, copying per-reminder defaults from [settings]. Returns its id. */
     suspend fun create(

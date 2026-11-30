@@ -15,6 +15,9 @@ interface ReminderDao {
     @Query("SELECT * FROM reminders WHERE id = :id")
     suspend fun getById(id: Long): ReminderEntity?
 
+    @Query("SELECT * FROM reminders")
+    suspend fun getAll(): List<ReminderEntity>
+
     /** Reminders that may still need an armed alarm (used for re-sync after boot or time changes). */
     @Query("SELECT * FROM reminders WHERE enabled = 1 AND status IN ('SCHEDULED', 'SNOOZED')")
     suspend fun getActive(): List<ReminderEntity>

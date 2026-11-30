@@ -1,6 +1,14 @@
 package com.dharmadev.voicereminder.ui.list
 
+import android.Manifest
+import android.os.Build
 import android.text.format.DateFormat
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.filled.Warning
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.dharmadev.voicereminder.alarm.AlarmReadiness
+import com.dharmadev.voicereminder.domain.ReminderStatus
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,6 +78,34 @@ fun ReminderListScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var pendingDelete by remember { mutableStateOf<Reminder?>(null) }
+    val context = LocalContext.current
+    var readiness by remember { mutableStateOf(AlarmReadiness.check(context)) }
+    LifecycleResumeEffect(Unit) {
+        readiness = AlarmReadiness.check(context)
+        viewModel.onResume()
+        onPauseOrDispose { }
+    }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        readiness = AlarmReadiness.check(context)
+        // Already denied permanently: the system shows no dialog, so send the user to Settings instead.
+        if (!granted) context.startActivity(AlarmReadiness.notificationSettings(context))
+    }
+    val readinessBanner: @Composable () -> Unit = {
+        if (!readiness.allGood) {
+            ReadinessCard(
+                readiness = readiness,
+                onAllowNotifications = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        context.startActivity(AlarmReadiness.notificationSettings(context))
+                    }
+                },
+                onAllowExact = { context.startActivity(AlarmReadiness.exactAlarmSettings(context)) },
+                onAllowFullScreen = { context.startActivity(AlarmReadiness.fullScreenSettings(context)) },
+            )
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -94,13 +130,17 @@ fun ReminderListScreen(
             state.loading -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
-            state.reminders.isEmpty() -> EmptyState(Modifier.padding(padding))
+            state.reminders.isEmpty() -> Column(Modifier.padding(padding)) {
+                Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { readinessBanner() }
+                EmptyState()
+            }
             else -> LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(padding),
                 // Bottom padding keeps the last card clear of the FAB.
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                item(key = "readiness") { readinessBanner() }
                 items(state.reminders, key = { it.id }) { reminder ->
                     ReminderCard(
                         reminder = reminder,
@@ -138,6 +178,47 @@ fun ReminderListScreen(
                 TextButton(onClick = { pendingDelete = null }) { Text(stringResource(R.string.action_cancel)) }
             },
         )
+    }
+}
+
+@Composable
+private fun ReadinessCard(
+    readiness: AlarmReadiness,
+    onAllowNotifications: () -> Unit,
+    onAllowExact: () -> Unit,
+    onAllowFullScreen: () -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        ),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Warning, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.readiness_title), style = MaterialTheme.typography.titleSmall)
+            }
+            if (!readiness.notificationsAllowed) {
+                ReadinessRow(stringResource(R.string.readiness_notifications), onAllowNotifications)
+            }
+            if (!readiness.exactAlarmsAllowed) {
+                ReadinessRow(stringResource(R.string.readiness_exact), onAllowExact)
+            }
+            if (!readiness.fullScreenAllowed) {
+                ReadinessRow(stringResource(R.string.readiness_full_screen), onAllowFullScreen)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReadinessRow(text: String, onAllow: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        TextButton(onClick = onAllow) { Text(stringResource(R.string.action_allow)) }
     }
 }
 
@@ -207,8 +288,37 @@ private fun ReminderCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                val status = when (reminder.status) {
+                    ReminderStatus.RINGING -> stringResource(R.string.status_ringing)
+                    ReminderStatus.DONE -> stringResource(R.string.status_done)
+                    ReminderStatus.MISSED -> stringResource(R.string.status_missed)
+                    ReminderStatus.SNOOZED -> reminder.snoozedUntil?.let {
+                        stringResource(
+                            R.string.status_snoozed,
+                            ReminderTimeFormatter.formatTime(
+                                it.atZone(zone).toLocalTime(),
+                                DateFormat.is24HourFormat(context),
+                                locale,
+                            ),
+                        )
+                    }
+                    ReminderStatus.SCHEDULED -> if (isPast) stringResource(R.string.status_past) else null
+                }
+                // While snoozed, the line already shows the snooze time; show the original time instead.
+                val shownWhen = if (reminder.status == ReminderStatus.SNOOZED) {
+                    ReminderTimeFormatter.formatWhen(
+                        reminder.triggerAt.atZone(zone),
+                        now.atZone(zone).toLocalDate(),
+                        DateFormat.is24HourFormat(context),
+                        locale,
+                        stringResource(R.string.label_today),
+                        stringResource(R.string.label_tomorrow),
+                    )
+                } else {
+                    whenText
+                }
                 Text(
-                    if (isPast) "$whenText · ${stringResource(R.string.status_past)}" else whenText,
+                    if (status != null) "$shownWhen · $status" else shownWhen,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
